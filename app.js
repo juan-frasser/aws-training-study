@@ -55,7 +55,7 @@ function home() {
   const focus = DOMAINS.map((d) => ({ d, gap: d.weight * (1 - stats((q) => domOf(q) === d.id).pct / 100) })).sort((a, b) => b.gap - a.gap)[0].d;
   $app.innerHTML = `
   <h1>AWS Certified Developer – Associate (DVA-C03)</h1>
-  <p class="muted">Basado en la guía oficial de AWS: 4 dominios, 11 tareas. El examen tiene 65 preguntas (50 puntuadas), 130 min, aprobado con 720/1000. Aprende la teoría clave, practica con preguntas y consolida con escenarios reales.</p>
+  <p class="muted">Basado en la guía oficial de AWS: 4 dominios, 12 tareas. El examen tiene 65 preguntas (50 puntuadas), 130 min, aprobado con 720/1000. Aprende la teoría clave, practica con preguntas y consolida con escenarios reales.</p>
   <div class="card row" style="justify-content:space-between">
     <div><div class="muted small">Dominio de las preguntas</div><div class="big">${all.pct}%</div><div class="small muted">${all.m}/${all.total} dominadas · ${all.seen} vistas</div></div>
     <div style="flex:1;min-width:220px"><div class="small muted">Foco sugerido (peso × lo que te falta)</div><h3>${focus.id}. ${focus.name}</h3>
