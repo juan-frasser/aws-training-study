@@ -1,0 +1,267 @@
+// Estructura oficial DVA-C03 (guía AWS). Dominios, tareas y contenido de estudio.
+window.DOMAINS = [
+  { id: 1, name: "Desarrollo con servicios de AWS", weight: 30, color: "#2f6fed" },
+  { id: 2, name: "Seguridad", weight: 26, color: "#d9480f" },
+  { id: 3, name: "Pruebas e implementación", weight: 22, color: "#2b9348" },
+  { id: 4, name: "Solución de problemas y optimización", weight: 22, color: "#8a4fff" },
+];
+
+window.TASKS = [
+  {
+    id: "1.1", d: 1, title: "Desarrollar código para aplicaciones alojadas en AWS",
+    skills: ["Desacoplar componentes", "Síncrono vs asíncrono", "Resiliencia (retry/backoff)", "APIs (validación, transformaciones)", "SDK", "Streaming", "Serialización", "Event-driven", "Herramientas IA de desarrollo", "Servicios IA gestionados"],
+    points: [
+      "<b>Acoplamiento:</b> acoplado fuerte = llamada directa y síncrona (si el destino cae, caes tú). Desacoplado = una cola/tema/bus en medio (SQS, SNS, EventBridge).",
+      "<b>SQS</b> = cola, 1 consumidor procesa cada mensaje (pull). <b>SNS</b> = pub/sub, push a N suscriptores. <b>EventBridge</b> = bus con reglas por patrón de contenido, SaaS y cross-account. <b>Kinesis</b> = stream ordenado por shard, múltiples lectores, replay.",
+      "<b>Fan-out:</b> SNS → varias colas SQS. Cada consumidor tiene su cola, su ritmo y sus reintentos.",
+      "<b>Resiliencia:</b> reintentos con <b>backoff exponencial + jitter</b>, timeouts, idempotencia, DLQ, degradación elegante. El SDK ya reintenta por defecto en errores throttling/5xx.",
+      "<b>API Gateway:</b> validación de request con modelos JSON Schema, plantillas VTL para transformar (integración no-proxy), proxy integration = Lambda devuelve <code>{statusCode, headers, body}</code> con <code>body</code> como <b>string</b>.",
+      "<b>Kinesis Data Streams:</b> la <b>partition key</b> decide shard; orden garantizado solo dentro de un shard. 1 MB/s o 1000 rec/s de escritura por shard. Clave poco variada = hot shard (<code>ProvisionedThroughputExceeded</code>).",
+      "<b>Asíncronas con Lambda:</b> S3, SNS, EventBridge (reintenta 2 veces). <b>Síncronas:</b> API Gateway, ALB, SDK <code>RequestResponse</code>. <b>Poll-based (ESM):</b> SQS, Kinesis, DynamoDB Streams.",
+      "<b>IA (nuevo en C03):</b> llama a Bedrock con <code>bedrock-runtime</code> (<code>Converse</code>/<code>InvokeModel</code>) usando el rol de ejecución; Kiro = desarrollo guiado por especificaciones (spec-driven); herramientas IA para revisión, refactor y escaneo de seguridad.",
+    ],
+    traps: [
+      "SQS Standard = al menos una vez, sin orden garantizado. FIFO = exactly-once + orden por <code>MessageGroupId</code> (3000 msg/s con batching).",
+      "Si piden «orden + varios consumidores independientes + replay» → Kinesis, no SQS.",
+      "«Filtrar quién recibe qué» en SNS → <b>filter policy</b> en la suscripción, no código en el consumidor.",
+    ],
+    compare: {
+      head: ["Servicio", "Modelo", "Úsalo cuando…"],
+      rows: [
+        ["SQS", "Cola (pull), 1 consumidor por mensaje", "Desacoplar y absorber picos; reintentos + DLQ"],
+        ["SNS", "Pub/Sub (push)", "Notificar a varios destinos a la vez (fan-out)"],
+        ["EventBridge", "Bus de eventos con reglas", "Enrutar por contenido, eventos de AWS/SaaS, scheduler"],
+        ["Kinesis Data Streams", "Stream particionado, retención 24h–365d", "Orden por clave, varios lectores, replay, alto caudal"],
+        ["Data Firehose", "Entrega gestionada a S3/OpenSearch/Redshift", "Cargar el stream a destino sin escribir consumidor"],
+        ["Step Functions", "Orquestación con estados", "Flujos con reintentos, esperas, ramas y aprobaciones"],
+      ],
+    },
+  },
+  {
+    id: "1.2", d: 1, title: "Desarrollar código para AWS Lambda",
+    skills: ["Acceso a VPC", "Config: memoria, concurrencia, timeout, layers", "Eventos y errores: destinations, DLQ", "Event source mappings"],
+    points: [
+      "<b>VPC:</b> asocia subredes + security group a la función para llegar a RDS/ElastiCache privados. Para salir a internet o a servicios AWS necesitas <b>NAT Gateway</b> o <b>VPC endpoints</b>.",
+      "<b>Memoria</b> (128 MB–10 GB) define también la CPU. <b>Timeout</b> máx. 15 min (por defecto 3 s). Zip: 50 MB comprimido / 250 MB descomprimido; imagen de contenedor: hasta 10 GB.",
+      "<b>Código fuera del handler:</b> clientes SDK, conexiones a BD y lecturas de secretos se inicializan <b>fuera</b> del handler para reutilizarse entre invocaciones (warm).",
+      "<b>Errores asíncronos:</b> 2 reintentos por defecto. Destinos: <b>on-failure / on-success destinations</b> (SQS, SNS, Lambda, EventBridge) con contexto del error; <b>DLQ</b> (SQS/SNS) solo captura fallos. Destinations es lo recomendado.",
+      "<b>Event source mapping (ESM)</b> con SQS/Kinesis/DynamoDB Streams: Lambda hace polling. Opciones: <code>BatchSize</code>, <code>MaximumBatchingWindow</code>, <code>ReportBatchItemFailures</code>, <code>BisectBatchOnFunctionError</code>, <code>MaximumRetryAttempts</code>, <code>MaximumRecordAgeInSeconds</code>.",
+      "<b>SQS + Lambda:</b> visibility timeout de la cola ≥ 6 × timeout de la función. Los fallos van a la DLQ <b>de la cola fuente</b> (redrive policy), no a la de la función.",
+      "<b>Concurrencia:</b> <i>reserved</i> = garantiza y a la vez <b>limita</b> (protege a la BD aguas abajo); <i>provisioned</i> = instancias precalentadas (sin cold start, cuesta).",
+      "<b>Layers</b>: dependencias compartidas (hasta 5 por función). <b>Extensions</b>: procesos acompañantes (monitoreo, secretos).",
+    ],
+    traps: [
+      "Un lote SQS con un mensaje malo: sin <code>ReportBatchItemFailures</code> se reintenta el lote entero.",
+      "Kinesis/DynamoDB Streams: un registro «veneno» bloquea el shard hasta expirar → usa bisect + max retries + on-failure destination.",
+      "Una DLQ de Lambda no sirve para invocaciones síncronas.",
+    ],
+  },
+  {
+    id: "1.3", d: 1, title: "Usar almacenes de datos en el desarrollo",
+    skills: ["Ciclo de vida de datos (S3 lifecycle, TTL)", "Elegir almacén según acceso", "Caché", "Configurar DynamoDB"],
+    points: [
+      "<b>Elegir:</b> clave-valor a escala y latencia ms → DynamoDB. SQL/transacciones/joins → RDS/Aurora. Objetos grandes → S3 (DynamoDB: ítem máx. 400 KB). Latencia sub-ms/sesiones → ElastiCache.",
+      "<b>DynamoDB claves:</b> partition key (alta cardinalidad, reparte carga) + sort key opcional. <b>Query</b> usa la clave (eficiente); <b>Scan</b> lee todo (evitar). <b>FilterExpression</b> filtra después de leer (se paga igual).",
+      "<b>Índices:</b> GSI = otra PK/SK, se crea en cualquier momento, solo consistencia eventual. LSI = misma PK, otra SK, <b>solo al crear la tabla</b>, permite lectura fuerte.",
+      "<b>Capacidad:</b> 1 RCU = 1 lectura fuerte/s de hasta 4 KB (eventual = 2/s). 1 WCU = 1 escritura/s de hasta 1 KB. Transaccional cuesta el doble. On-demand vs provisioned (+ auto scaling).",
+      "<b>Consistencia:</b> eventual (por defecto) vs <code>ConsistentRead=true</code>. Las GSI y las réplicas globales son eventuales.",
+      "<b>Concurrencia optimista:</b> atributo <code>version</code> + <code>ConditionExpression</code>. <b>TTL:</b> atributo en epoch segundos; borrado gratuito en ~48 h, no inmediato.",
+      "<b>Caché:</b> DAX = caché en línea solo para DynamoDB (misma API). ElastiCache (Redis/Memcached) = caché de propósito general. Estrategias: <i>lazy loading</i> (lee de caché, si falla va a BD) y <i>write-through</i> (escribe en ambos).",
+      "<b>S3 Lifecycle:</b> transición (Standard → IA → Glacier) y expiración por antigüedad/prefijo/etiquetas; versionado + reglas para versiones no actuales.",
+    ],
+    traps: [
+      "«Hot partition» = problema de diseño de clave, no de capacidad total.",
+      "Un GSI no admite lecturas fuertemente consistentes.",
+      "DAX no ayuda con escrituras ni con lecturas fuertes (las pasa a DynamoDB).",
+    ],
+    compare: {
+      head: ["Caché", "Para", "Detalle"],
+      rows: [
+        ["DAX", "DynamoDB", "Microsegundos, sin cambiar código (cliente DAX), write-through"],
+        ["ElastiCache Redis", "Cualquier BD / sesiones / leaderboards", "Estructuras de datos, persistencia, replicación"],
+        ["ElastiCache Memcached", "Caché simple multihilo", "Sin persistencia ni replicación"],
+        ["CloudFront", "Contenido HTTP en el borde", "TTL, cache key, invalidaciones"],
+        ["API Gateway cache", "Respuestas de un stage", "TTL por defecto 300 s, 0.5–237 GB"],
+      ],
+    },
+  },
+  {
+    id: "2.1", d: 2, title: "Autenticación y autorización",
+    skills: ["Federación de identidad", "Control de acceso, tokens, MFA", "Acceso programático", "Presigned URLs", "Llamadas autenticadas", "Permisos IAM", "Asumir roles"],
+    points: [
+      "<b>Nunca claves en código.</b> Cómputo AWS → <b>rol IAM</b> (instance profile, rol de ejecución de Lambda, task role de ECS). El SDK usa la <i>default credential provider chain</i> (variables de entorno → perfil → rol del contenedor/instancia).",
+      "<b>Evaluación de políticas:</b> denegación explícita siempre gana → luego allow explícito → todo lo demás es deny implícito. SCP y permissions boundary solo <b>limitan</b>, no conceden.",
+      "<b>STS AssumeRole</b> devuelve credenciales temporales (AccessKeyId, Secret, <b>SessionToken</b>). Cross-account: <i>trust policy</i> del rol destino + permiso <code>sts:AssumeRole</code> en el origen.",
+      "<b>Cognito User Pools</b> = directorio + autenticación → tokens JWT (ID, access, refresh). <b>Identity Pools</b> = intercambia identidad (User Pool, Google, SAML…) por <b>credenciales AWS temporales</b>.",
+      "<b>API Gateway:</b> IAM auth (SigV4), <b>Cognito authorizer</b> (REST) / <b>JWT authorizer</b> (HTTP API), <b>Lambda authorizer</b> (tokens propios o de terceros; devuelve política IAM).",
+      "<b>Federación empresarial:</b> SAML 2.0 / OIDC con IAM Identity Center o <code>AssumeRoleWithSAML</code>/<code>AssumeRoleWithWebIdentity</code>. Usuarios de apps móviles/web → Cognito.",
+      "<b>Presigned URL:</b> acceso temporal a un objeto S3 (GET o PUT) con los permisos de quien firma; caduca antes si las credenciales firmantes caducan. CloudFront usa <i>signed URLs/cookies</i>.",
+      "<b>MFA:</b> condición <code>aws:MultiFactorAuthPresent</code> en la política. <b>Condiciones útiles:</b> <code>aws:SourceIp</code>, <code>aws:PrincipalOrgID</code>, <code>s3:prefix</code>.",
+    ],
+    traps: [
+      "Usuarios móviles que suben directo a S3 con permisos propios → User Pool <b>+ Identity Pool</b>; el User Pool solo no da credenciales AWS.",
+      "El rol de ejecución de Lambda ≠ política de recursos de Lambda (quién puede invocar). Son dos direcciones distintas.",
+      "Presigned URL no «hereda» permisos mayores: si quien firma no tiene acceso, la URL falla.",
+    ],
+    compare: {
+      head: ["Necesito…", "Uso", ""],
+      rows: [
+        ["Registrar/loguear usuarios de mi app", "Cognito User Pool", "JWT"],
+        ["Que esos usuarios usen S3/DynamoDB directo", "Cognito Identity Pool", "Credenciales STS"],
+        ["Proteger API con mi propio token/proveedor", "Lambda authorizer", "Política IAM de salida"],
+        ["Dar acceso temporal a 1 objeto", "Presigned URL", "GET/PUT con expiración"],
+        ["Acceso entre cuentas", "AssumeRole", "Trust + permiso"],
+      ],
+    },
+  },
+  {
+    id: "2.2", d: 2, title: "Cifrado y datos sensibles",
+    skills: ["Cifrado en reposo y tránsito", "Certificados (ACM, Private CA)", "Cliente vs servidor", "Claves", "Claves SSH/certs dev", "PII/PHI", "Gestión de secretos"],
+    points: [
+      "<b>KMS:</b> <code>Encrypt</code> directo solo hasta <b>4 KB</b>. Para datos grandes → <b>cifrado de sobre</b>: <code>GenerateDataKey</code> → cifras con la clave de datos en texto plano, guardas la versión cifrada junto al dato, descartas el plaintext.",
+      "<b>Claves KMS:</b> AWS owned, AWS managed (<code>aws/s3</code>), <b>customer managed</b> (control de política, rotación, auditoría en CloudTrail). Key policy manda; sin ella IAM solo no basta. Cross-account: key policy + IAM del otro lado.",
+      "<b>S3:</b> SSE-S3 (claves de S3, por defecto), <b>SSE-KMS</b> (auditoría y control de la clave), SSE-C (tú envías la clave en cada request, solo HTTPS), cifrado <b>del lado cliente</b> (AWS nunca ve el texto plano). <b>Bucket Keys</b> reducen llamadas a KMS.",
+      "<b>En tránsito:</b> TLS. Forzar HTTPS en S3 con bucket policy <code>Deny</code> si <code>aws:SecureTransport = false</code>.",
+      "<b>ACM:</b> certificados públicos gratis con renovación automática. Para <b>CloudFront</b> el certificado debe estar en <b>us-east-1</b>; para ALB/API Gateway regional, en la misma región. <b>Private CA</b> = CA privada propia (interno/mTLS).",
+      "<b>Secretos:</b> <b>Secrets Manager</b> (rotación automática nativa, p. ej. RDS, cuesta por secreto) vs <b>Parameter Store</b> (SecureString, gratis en estándar, sin rotación nativa). Nunca en código ni en variables de entorno en claro.",
+      "<b>Lambda y secretos:</b> lee el secreto al inicio (fuera del handler) y cachéalo; usa la extensión de Parameters and Secrets o el SDK con TTL.",
+      "<b>PII/PHI:</b> minimiza, enmascara, controla acceso. CloudWatch Logs <b>data protection policies</b> detectan y enmascaran datos sensibles en logs.",
+    ],
+    traps: [
+      "«Auditar quién usó la clave» → SSE-KMS/CMK (CloudTrail), no SSE-S3.",
+      "KMS tiene cuotas de solicitudes: alto throughput en S3 con SSE-KMS → Bucket Keys.",
+      "Rotación automática de credenciales de BD → Secrets Manager (no Parameter Store).",
+    ],
+    compare: {
+      head: ["Opción S3", "Quién gestiona la clave", "Auditoría"],
+      rows: [
+        ["SSE-S3", "S3", "Ninguna por clave"],
+        ["SSE-KMS", "KMS (tú controlas política)", "CloudTrail por uso"],
+        ["SSE-C", "Tú, la envías en cada petición", "Tú la custodias"],
+        ["Client-side", "Tú, antes de enviar", "Total; AWS no ve plaintext"],
+      ],
+    },
+  },
+  {
+    id: "2.3", d: 2, title: "Riesgos de seguridad al integrar servicios de IA (nuevo)",
+    skills: ["Acceso a servicios IA", "Privacidad de datos", "Filtrar entradas/salidas", "Agentes de IA", "Logs sensibles"],
+    points: [
+      "<b>Acceso:</b> IAM controla quién invoca qué modelo: <code>bedrock:InvokeModel</code> sobre el ARN del modelo concreto (mínimo privilegio). Rol de ejecución para Lambda/ECS.",
+      "<b>Privacidad:</b> conectividad privada con <b>VPC interface endpoint (PrivateLink)</b> a <code>bedrock-runtime</code>, sin salir a internet. Bedrock no usa tus prompts/respuestas para entrenar modelos base ni los comparte con terceros.",
+      "<b>Bedrock Guardrails:</b> filtros de contenido, <b>temas denegados</b>, detección/redacción de <b>PII</b>, filtro de <b>prompt attacks</b> (inyección), grounding. Se aplican a entrada y salida.",
+      "<b>Agentes:</b> autorización por herramienta (mínimo privilegio para cada tool/acción), <b>aislamiento de sesión</b>, y <b>human-in-the-loop</b> (aprobación/confirmación) para acciones sensibles (pagos, borrados).",
+      "<b>Logs:</b> los prompts/respuestas pueden contener PII/PHI. Cifra con KMS, restringe acceso, y enmascara con <b>data protection policies</b> de CloudWatch Logs.",
+      "<b>Defensa en capas contra inyección de prompts:</b> guardrails + validar/sanitizar entradas + permisos mínimos de las tools + confirmación humana + nunca confiar en la salida del modelo como código/SQL sin validar.",
+    ],
+    traps: [
+      "No se evalúa <i>diseñar</i> marcos de gobernanza ni elegir modelos; sí <b>aplicar</b> controles técnicos (endpoints, guardrails, IAM, logs).",
+      "«Que los datos no viajen por internet» → PrivateLink/VPC endpoint, no solo cifrado TLS.",
+    ],
+  },
+  {
+    id: "3.1", d: 3, title: "Preparar artefactos para desplegar",
+    skills: ["Dependencias", "Imágenes de contenedor (ECR)", "Repositorios", "Configuración por entorno", "API Gateway stages"],
+    points: [
+      "<b>Lambda zip</b> vs <b>imagen de contenedor</b> (hasta 10 GB, desde ECR; ideal para ML/dependencias pesadas). <b>Layers</b> para librerías compartidas. <b>CodeArtifact</b> = repositorio privado de paquetes (npm, pip, Maven…).",
+      "<b>ECR:</b> Dockerfile → <code>docker build/tag/push</code>. <b>Lifecycle policies</b> (p. ej. expirar imágenes sin tag > 14 días), <b>tags inmutables</b> para trazabilidad, escaneo de vulnerabilidades.",
+      "<b>Configuración por entorno:</b> Parameter Store (jerarquía <code>/app/prod/db</code>), Secrets Manager (secretos), <b>AppConfig</b> (feature flags y config con despliegue gradual, validadores y rollback automático por alarma), variables de entorno.",
+      "<b>API Gateway:</b> un <b>stage</b> = una versión desplegada con su URL (<code>/dev</code>, <code>/prod</code>). <b>Stage variables</b> parametrizan (p. ej. alias de Lambda). Hay que <b>desplegar</b> para que los cambios se publiquen en el stage. Dominios personalizados y mapeos de path.",
+      "<b>Repos:</b> ramas por entorno/feature, tags/labels para versiones; CodeCommit/GitHub como origen de CodePipeline.",
+    ],
+    traps: [
+      "Cambiar un recurso en API Gateway y no ver efecto → falta <b>desplegar</b> al stage.",
+      "Config que cambia sin redeploy y con rollout gradual → AppConfig, no variables de entorno.",
+    ],
+  },
+  {
+    id: "3.2", d: 3, title: "Implementar y automatizar pruebas",
+    skills: ["Pruebas con SAM/CDK/CFN", "Mock APIs", "Eventos de prueba", "Entornos (aliases, tags)", "IA para pruebas"],
+    points: [
+      "<b>SAM CLI:</b> <code>sam local invoke -e event.json</code>, <code>sam local start-api</code>, <code>sam local generate-event s3 put</code>, <code>sam sync</code> (desarrollo rápido en la nube).",
+      "<b>Eventos de prueba:</b> JSON que imita la entrada real (API Gateway proxy, S3, SQS). La consola Lambda guarda test events.",
+      "<b>Mock integration</b> de API Gateway: responde sin backend (front puede avanzar antes de que el backend exista).",
+      "<b>Unit tests:</b> separa la lógica del handler; simula clientes AWS (stubs/mocks, moto) para no depender de la nube. <b>CDK:</b> pruebas de assertions sobre la plantilla sintetizada.",
+      "<b>Entornos:</b> Lambda <b>versions</b> (inmutables) + <b>aliases</b> (<code>dev</code>, <code>prod</code>, con pesos para canary); tags de imagen; ramas de Amplify; stages de API Gateway.",
+      "<b>IA:</b> Kiro/herramientas de IA generan tests, analizan resultados y detectan regresiones; tú validas lo generado.",
+    ],
+    traps: [
+      "Una <b>versión</b> de Lambda es inmutable; <code>$LATEST</code> no. El alias apunta a versiones, no a $LATEST para prod.",
+    ],
+  },
+  {
+    id: "3.3", d: 3, title: "Desplegar con CI/CD",
+    skills: ["Empaquetado Lambda", "Contenedores ECS/EKS/Fargate", "IaC (CFN, SAM)", "CodeDeploy", "CodePipeline", "Estrategias de despliegue", "Rollback", "Control de versiones"],
+    points: [
+      "<b>CodePipeline</b> orquesta: Source → Build (<b>CodeBuild</b>, <code>buildspec.yml</code> en la raíz: install, pre_build, build, post_build, artifacts) → Test → <b>Approval manual</b> → Deploy.",
+      "<b>CodeDeploy EC2/on-prem</b> usa <code>appspec.yml</code>; hooks: ApplicationStop → BeforeInstall → AfterInstall → ApplicationStart → <b>ValidateService</b>. Lambda/ECS: hooks <code>BeforeAllowTraffic</code>/<code>AfterAllowTraffic</code>.",
+      "<b>Estrategias:</b> <i>in-place/rolling</i> (reutiliza instancias, baja capacidad), <i>blue/green</i> (entorno nuevo + cambio de tráfico, rollback inmediato), <i>canary</i> (% pequeño y luego el resto), <i>linear</i> (incrementos). Lambda: <code>Canary10Percent5Minutes</code>, <code>Linear10PercentEvery1Minute</code>, <code>AllAtOnce</code>.",
+      "<b>Rollback:</b> CodeDeploy revierte automáticamente por fallo o <b>alarma de CloudWatch</b>. CloudFormation revierte el stack si falla la actualización (<code>UPDATE_ROLLBACK_COMPLETE</code>).",
+      "<b>CloudFormation:</b> plantillas, <b>change sets</b> (previsualizar), <code>DependsOn</code>, outputs/exports. <b>SAM</b> = extensión (<code>Transform: AWS::Serverless-2016-10-31</code>); <code>sam build</code> → <code>sam deploy</code>. <b>CDK</b> = IaC en lenguajes de programación que sintetiza CFN.",
+      "<b>ECS:</b> <i>task definition</i> (qué contenedores) + <i>service</i> (cuántas y cómo actualizar). Rolling: <code>minimumHealthyPercent</code> / <code>maximumPercent</code>. <b>Fargate</b> = sin gestionar servidores; EC2 launch type = gestionas instancias. <b>EKS</b> = Kubernetes (manifiestos).",
+      "<b>Elastic Beanstalk:</b> All at once · Rolling · Rolling with additional batch · <b>Immutable</b> (ASG nuevo, rollback terminando) · Traffic splitting (canary) · Blue/green (swap de URL, clonando entorno).",
+    ],
+    traps: [
+      "buildspec va en la raíz del repo por defecto; <code>env.parameter-store</code>/<code>secrets-manager</code> inyectan secretos sin ponerlos en texto.",
+      "«Rollback instantáneo y cero downtime» → blue/green. «Probar con poco tráfico» → canary.",
+    ],
+    compare: {
+      head: ["Estrategia", "Downtime", "Rollback"],
+      rows: [
+        ["All at once", "Sí", "Re-despliegue"],
+        ["Rolling", "No, capacidad reducida", "Lento"],
+        ["Rolling + batch extra", "No, capacidad total", "Lento"],
+        ["Immutable", "No", "Rápido (terminar ASG nuevo)"],
+        ["Blue/Green", "No", "Inmediato (volver tráfico)"],
+        ["Canary / Linear", "No", "Rápido, con alarmas"],
+      ],
+    },
+  },
+  {
+    id: "4.1", d: 4, title: "Análisis de causa raíz",
+    skills: ["Depurar integraciones", "Métricas, logs y trazas", "Consultar logs", "Fallos de despliegue", "IA para analizar errores"],
+    points: [
+      "<b>CloudWatch Logs Insights:</b> consulta interactiva: <code>fields @timestamp, @message | filter @message like /ERROR/ | stats count() by bin(5m)</code>. Lambda escribe en <code>/aws/lambda/&lt;nombre&gt;</code> (necesita permisos de logs en el rol).",
+      "<b>X-Ray:</b> trazas distribuidas y <b>service map</b> para ver qué llamada aguas abajo añade latencia o errores. Activa <i>active tracing</i> y usa el SDK de X-Ray. <b>Annotations</b> (indexadas, filtrables) vs <b>metadata</b> (no indexada).",
+      "<b>Códigos API Gateway:</b> 400 request inválido · 403 auth/WAF · 429 throttling · <b>502</b> respuesta mal formada de la Lambda (proxy) · <b>503</b> servicio no disponible · <b>504</b> timeout de integración (límite por defecto 29 s).",
+      "<b>Lambda:</b> «Task timed out after 3.00 seconds» → sube timeout/optimiza. <code>AccessDeniedException</code> → rol de ejecución. <code>TooManyRequestsException</code> (429) → concurrencia agotada. <code>Runtime.OutOfMemory</code> → más memoria.",
+      "<b>DynamoDB:</b> <code>ProvisionedThroughputExceededException</code> con consumo medio bajo → <b>hot partition</b>. <code>ConditionalCheckFailedException</code> → falló la condición (lógica/concurrencia).",
+      "<b>Despliegues:</b> CloudFormation → pestaña <i>Events</i> del stack (primer <code>*_FAILED</code> es la causa). CodeDeploy → eventos del despliegue + logs del agente en la instancia. CodeBuild → logs de la fase fallida.",
+      "<b>CloudTrail</b> = quién hizo qué llamada a API (auditoría). <b>CloudWatch</b> = qué le pasa a la app (métricas/logs).",
+    ],
+    traps: [
+      "502 con Lambda proxy casi siempre es formato de respuesta (falta <code>statusCode</code>, body no es string).",
+      "«Quién borró el recurso» → CloudTrail, no CloudWatch.",
+    ],
+  },
+  {
+    id: "4.2", d: 4, title: "Logging, monitoreo y observabilidad",
+    skills: ["Logging estructurado", "Métricas personalizadas", "Alertas", "Tracing", "Salud de cargas"],
+    points: [
+      "<b>Logging estructurado:</b> JSON con campos (requestId, userId, nivel) + <b>correlation ID</b> entre servicios. Facilita Logs Insights y <b>metric filters</b>.",
+      "<b>Métricas custom:</b> <code>PutMetricData</code> (API) o <b>Embedded Metric Format (EMF)</b>: escribes un log JSON especial y CloudWatch extrae la métrica (más barato/eficiente en Lambda). Resolución estándar 60 s, alta 1 s.",
+      "<b>Alarmas:</b> CloudWatch Alarm → <b>SNS</b>. Eventos (deploy terminado, cambio de estado de pipeline) → <b>EventBridge</b> → SNS. Cuotas → alarmas de Service Quotas.",
+      "<b>Tracing:</b> X-Ray con Lambda (active tracing), API Gateway (tracing en stage), ECS/EC2 (daemon o ADOT/OpenTelemetry). Propaga el header <code>X-Amzn-Trace-Id</code>.",
+      "<b>Salud:</b> health checks de ELB/target group; en ECS, health check del contenedor; en Kubernetes/EKS <b>liveness</b> (¿reiniciar el contenedor?) vs <b>readiness</b> (¿recibir tráfico?).",
+    ],
+    traps: [
+      "Liveness falla → se reinicia. Readiness falla → se saca del balanceo, no se reinicia.",
+      "Un filtro de métricas convierte patrones de log en métricas sin tocar el código.",
+    ],
+  },
+  {
+    id: "4.3", d: 4, title: "Optimizar aplicaciones",
+    skills: ["Concurrencia", "Memoria y cómputo", "Mensajería", "Caché", "Cuellos de botella", "IA para optimizar"],
+    points: [
+      "<b>Lambda:</b> más memoria = más CPU (a veces más rápido y más barato). Mide con <b>Lambda Power Tuning</b>/Compute Optimizer. <b>Cold start</b> → provisioned concurrency (o SnapStart en Java), paquete pequeño, init fuera del handler.",
+      "<b>Conexiones a BD desde Lambda:</b> miles de ejecuciones agotan conexiones → <b>RDS Proxy</b> (pooling). En apps tradicionales: connection pooling + thread pools.",
+      "<b>SQS:</b> <b>long polling</b> (<code>WaitTimeSeconds</code> hasta 20 s) reduce respuestas vacías y coste; usa batch (<code>SendMessageBatch</code>, hasta 10). <b>SNS</b>: filter policies reducen tráfico inútil.",
+      "<b>EC2 Auto Scaling:</b> target tracking (p. ej. CPU 50%, o backlog SQS por instancia), step y scheduled scaling.",
+      "<b>Caché:</b> CloudFront (borde), API Gateway cache, DAX/ElastiCache (datos). Define TTL e invalidación; cuida la consistencia.",
+      "<b>Cuellos de botella:</b> métricas CloudWatch (<code>Duration</code>, <code>Throttles</code>, <code>IteratorAge</code>, <code>ApproximateAgeOfOldestMessage</code>), X-Ray, Performance Insights (RDS).",
+    ],
+    traps: [
+      "IteratorAge alto en Kinesis/DynamoDB Streams = el consumidor va retrasado.",
+      "Lambda lenta por CPU → sube memoria, no «más timeout».",
+    ],
+  },
+];
